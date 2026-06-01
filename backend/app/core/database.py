@@ -7,6 +7,8 @@ from psycopg_pool import ConnectionPool
 
 from app.core.config import settings
 from app.models.admin_config import AdminConfigModel
+from app.models.admin_user import AdminUserModel
+from app.models.behavior_metric import BehaviorMetricModel
 from app.models.lead_application import LeadApplicationModel
 from app.models.lead_behavior import LeadBehaviorModel
 
@@ -65,6 +67,8 @@ def init_db() -> None:
         LeadApplicationModel.CREATE_SQL,
         LeadBehaviorModel.CREATE_SQL,
         AdminConfigModel.CREATE_SQL,
+        AdminUserModel.CREATE_SQL,
+        BehaviorMetricModel.CREATE_SQL,
     ]
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -92,6 +96,19 @@ def init_db() -> None:
                     ADD COLUMN selected_services JSONB NOT NULL DEFAULT '[]'
                     """
                 )
+            for col in (
+                "business_niche",
+                "company_size",
+                "task_volume",
+                "contact_role",
+                "deadline",
+            ):
+                if _column_exists(cur, "lead_applications", "id") and not _column_exists(
+                    cur, "lead_applications", col
+                ):
+                    cur.execute(
+                        f"ALTER TABLE lead_applications ADD COLUMN {col} VARCHAR(120)"
+                    )
             for statement in ddl:
                 cur.execute(statement)
         conn.commit()

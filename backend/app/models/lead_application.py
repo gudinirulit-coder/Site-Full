@@ -19,6 +19,11 @@ class LeadApplicationModel:
         preferred_contact_method VARCHAR(120) NOT NULL,
         comments                TEXT,
         selected_services       JSONB NOT NULL DEFAULT '[]',
+        business_niche          VARCHAR(120),
+        company_size            VARCHAR(120),
+        task_volume             VARCHAR(120),
+        contact_role            VARCHAR(120),
+        deadline                VARCHAR(120),
         created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     """
@@ -34,9 +39,22 @@ class LeadApplicationModel:
         preferred_contact_method VARCHAR(120) NOT NULL,
         comments                TEXT,
         selected_services       JSONB NOT NULL DEFAULT '[]',
+        business_niche          VARCHAR(120),
+        company_size            VARCHAR(120),
+        task_volume             VARCHAR(120),
+        contact_role            VARCHAR(120),
+        deadline                VARCHAR(120),
         created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     """
+
+    PROFILE_COLUMNS = (
+        "business_niche",
+        "company_size",
+        "task_volume",
+        "contact_role",
+        "deadline",
+    )
 
 
 class LeadApplicationCRUD:
@@ -48,10 +66,13 @@ class LeadApplicationCRUD:
         sql = f"""
             INSERT INTO {LeadApplicationModel.TABLE} (
                 name, phone, email, budget,
-                preferred_contact_method, comments, selected_services
+                preferred_contact_method, comments, selected_services,
+                business_niche, company_size, task_volume, contact_role, deadline
             ) VALUES (
                 %(name)s, %(phone)s, %(email)s, %(budget)s,
-                %(preferred_contact_method)s, %(comments)s, %(selected_services)s
+                %(preferred_contact_method)s, %(comments)s, %(selected_services)s,
+                %(business_niche)s, %(company_size)s, %(task_volume)s,
+                %(contact_role)s, %(deadline)s
             )
             RETURNING *
         """
@@ -93,6 +114,7 @@ class LeadApplicationCRUD:
             "preferred_contact_method",
             "comments",
             "selected_services",
+            *LeadApplicationModel.PROFILE_COLUMNS,
         }
         fields = {k: v for k, v in data.items() if k in allowed and v is not None}
         if not fields:

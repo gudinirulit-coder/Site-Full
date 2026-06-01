@@ -6,7 +6,7 @@
 
 - **Frontend:** Vite, TypeScript → статика в `nginx/html/`
 - **Backend:** FastAPI, psycopg3
-- **Инфраструктура:** Docker Compose (nginx, backend, postgres, pgadmin, registry, watchtower)
+- **Инфраструктура:** Docker Compose (nginx, backend, postgres, watchtower). Снаружи только nginx (80/443); API — через `/api/`
 
 ## Быстрый старт
 

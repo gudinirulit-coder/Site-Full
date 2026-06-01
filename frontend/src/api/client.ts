@@ -1,4 +1,8 @@
-import type { AdminService, LeadSubmissionPayload } from "./types";
+import type {
+  AdminService,
+  LeadSubmissionPayload,
+  LeadSubmissionResponse,
+} from "./types";
 
 const API = "/api";
 
@@ -8,7 +12,9 @@ export async function fetchActiveServices(): Promise<AdminService[]> {
   return res.json();
 }
 
-export async function submitLead(payload: LeadSubmissionPayload): Promise<void> {
+export async function submitLead(
+  payload: LeadSubmissionPayload
+): Promise<LeadSubmissionResponse> {
   const res = await fetch(`${API}/applications/submit`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -22,4 +28,5 @@ export async function submitLead(payload: LeadSubmissionPayload): Promise<void> 
         : res.statusText;
     throw new Error(msg || "Ошибка отправки заявки");
   }
+  return res.json() as Promise<LeadSubmissionResponse>;
 }

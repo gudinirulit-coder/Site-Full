@@ -10,6 +10,7 @@ const BUDGET_MAX = 5_000_000;
 const BUDGET_STEP = 50_000;
 
 const tracker = new MetricsTracker();
+tracker.startBehaviorSync();
 
 function formatBudget(value: number): string {
   return new Intl.NumberFormat("ru-RU", {
@@ -157,6 +158,78 @@ function mountApp(rawServices: AdminService[]): void {
                 <p id="services-summary" class="services-summary" role="status">
                   Не выбрано — отметьте услуги в списке слева
                 </p>
+              </div>
+
+              <div class="form-section-head field--full">
+                <h3 class="form-section__title">О проекте</h3>
+                <p class="form-section__hint">Помогает быстрее подобрать решение и менеджера</p>
+              </div>
+              <div class="field">
+                <label for="business_niche">Ниша / тип клиента</label>
+                <div class="select-wrap">
+                  <select id="business_niche" name="business_niche" class="select-fluent">
+                    <option value="">Не указано</option>
+                    <option value="Частное лицо">Частное лицо</option>
+                    <option value="Малый бизнес / автосервис">Малый бизнес / автосервис</option>
+                    <option value="Корпоративный автопарк">Корпоративный автопарк</option>
+                    <option value="Премиум автодилер">Премиум автодилер</option>
+                    <option value="Ивент и свадебный прокат">Ивент и свадебный прокат</option>
+                    <option value="VIP / люкс коллекционеры">VIP / люкс коллекционеры</option>
+                    <option value="Автоклуб">Автоклуб</option>
+                    <option value="Другое">Другое</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="company_size">Масштаб</label>
+                <div class="select-wrap">
+                  <select id="company_size" name="company_size" class="select-fluent">
+                    <option value="">Не указано</option>
+                    <option value="Физлицо">Физлицо</option>
+                    <option value="Малый (до 10 авто)">Малый (до 10 авто)</option>
+                    <option value="Средняя (10–50)">Средняя (10–50)</option>
+                    <option value="Крупная (50+ авто)">Крупная (50+ авто)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="task_volume">Объём задачи</label>
+                <div class="select-wrap">
+                  <select id="task_volume" name="task_volume" class="select-fluent">
+                    <option value="">Не указано</option>
+                    <option value="Минимальный">Минимальный</option>
+                    <option value="Низкий">Низкий</option>
+                    <option value="Средний">Средний</option>
+                    <option value="Высокий">Высокий</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="contact_role">Ваша роль</label>
+                <div class="select-wrap">
+                  <select id="contact_role" name="contact_role" class="select-fluent">
+                    <option value="">Не указано</option>
+                    <option value="Владелец / собственник">Владелец / собственник</option>
+                    <option value="Генеральный директор">Генеральный директор</option>
+                    <option value="Руководитель">Руководитель</option>
+                    <option value="Менеджер">Менеджер</option>
+                    <option value="Организатор мероприятий">Организатор мероприятий</option>
+                    <option value="Другое">Другое</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field field--full">
+                <label for="deadline">Желаемый срок</label>
+                <div class="select-wrap">
+                  <select id="deadline" name="deadline" class="select-fluent">
+                    <option value="">Не указано</option>
+                    <option value="Срочно — в ближайшие дни">Срочно — в ближайшие дни</option>
+                    <option value="В течение 2 недель">В течение 2 недель</option>
+                    <option value="В течение месяца">В течение месяца</option>
+                    <option value="Через 1–2 месяца">Через 1–2 месяца</option>
+                    <option value="Пока присматриваюсь">Пока присматриваюсь</option>
+                  </select>
+                </div>
               </div>
 
               <div class="field field--full budget-block">
@@ -338,6 +411,11 @@ function mountApp(rawServices: AdminService[]): void {
       price: s.price,
     }));
 
+    const opt = (key: string) => {
+      const v = (fd.get(key) as string)?.trim();
+      return v || null;
+    };
+
     const payload = {
       application: {
         name: (fd.get("name") as string).trim(),
@@ -347,6 +425,11 @@ function mountApp(rawServices: AdminService[]): void {
         preferred_contact_method: fd.get("preferred_contact_method") as string,
         comments,
         selected_services: selectedServices,
+        business_niche: opt("business_niche"),
+        company_size: opt("company_size"),
+        task_volume: opt("task_volume"),
+        contact_role: opt("contact_role"),
+        deadline: opt("deadline"),
       },
       behavior: {
         metrics: tracker.getMetrics({
@@ -357,7 +440,11 @@ function mountApp(rawServices: AdminService[]): void {
     };
 
     try {
-      await submitLead(payload);
+      const result = await submitLead(payload);
+      if (result?.application?.id) {
+        tracker.setApplicationId(result.application.id);
+        void tracker.flushBehaviorMetrics(true);
+      }
       showToast("Заявка принята. Мы свяжемся с вами в ближайшее время.", "success");
       form.reset();
       resetPhoneField(phoneInput);

@@ -1,8 +1,15 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.database import get_connection
+from app.core.security import get_current_admin
+from app.schemas.admin_user import AdminUserPublic
 from app.models.lead_application import LeadApplicationCRUD
 from app.models.lead_behavior import LeadBehaviorCRUD
+from app.schemas.lead_analysis import (
+    ApplicationsDashboardStats,
+    LeadApplicationAnalyzed,
+    LeadIceAnalysis,
+)
 from app.schemas.lead_application import (
     LeadApplicationCreate,
     LeadApplicationPublic,
@@ -11,8 +18,24 @@ from app.schemas.lead_application import (
     LeadSubmissionPublic,
 )
 from app.schemas.lead_behavior import LeadBehaviorPublic
+from app.services.lead_scoring import analyze_lead
 
 router = APIRouter(prefix="/applications", tags=["applications"])
+
+
+def _to_analyzed(row: dict) -> LeadApplicationAnalyzed:
+    analysis = analyze_lead(row)
+    return LeadApplicationAnalyzed(
+        **row,
+        analysis=LeadIceAnalysis(**analysis),
+    )
+
+
+def _sort_analyzed(items: list[LeadApplicationAnalyzed]) -> list[LeadApplicationAnalyzed]:
+    return sorted(
+        items,
+        key=lambda x: (x.analysis.priority, -x.analysis.ice_score, x.created_at),
+    )
 
 
 def _sync_selected_services_from_metrics(
@@ -51,24 +74,67 @@ def submit_lead(payload: LeadSubmissionCreate) -> LeadSubmissionPublic:
 
 
 @router.post("", response_model=LeadApplicationPublic, status_code=201)
-def create_application(body: LeadApplicationCreate) -> LeadApplicationPublic:
+def create_application(
+    body: LeadApplicationCreate,
+    _: AdminUserPublic = Depends(get_current_admin),
+) -> LeadApplicationPublic:
     with get_connection() as conn:
         row = LeadApplicationCRUD.create(conn, body.model_dump())
     return LeadApplicationPublic(**row)
+
+
+@router.get("/dashboard")
+def applications_dashboard(
+    limit: int = Query(200, ge=1, le=500),
+    _: AdminUserPublic = Depends(get_current_admin),
+) -> dict:
+    """Сводка и заявки с анализом «температуры льда», отсортированные по приоритету."""
+    with get_connection() as conn:
+        rows = LeadApplicationCRUD.list_all(conn, limit=limit, offset=0)
+    analyzed = _sort_analyzed([_to_analyzed(r) for r in rows])
+    stats = ApplicationsDashboardStats(
+        total=len(analyzed),
+        hot=sum(1 for a in analyzed if a.analysis.ice_tier == "hot"),
+        warm=sum(1 for a in analyzed if a.analysis.ice_tier == "warm"),
+        cool=sum(1 for a in analyzed if a.analysis.ice_tier == "cool"),
+        cold=sum(1 for a in analyzed if a.analysis.ice_tier == "cold"),
+        worth_time=sum(1 for a in analyzed if a.analysis.worth_time),
+        need_manager=sum(1 for a in analyzed if a.analysis.personal_manager),
+    )
+    return {"stats": stats, "applications": analyzed}
 
 
 @router.get("", response_model=list[LeadApplicationPublic])
 def list_applications(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
-) -> list[LeadApplicationPublic]:
+    analyzed: bool = Query(False, description="Вернуть с анализом и сортировкой"),
+    _: AdminUserPublic = Depends(get_current_admin),
+) -> list[LeadApplicationPublic] | list[LeadApplicationAnalyzed]:
     with get_connection() as conn:
         rows = LeadApplicationCRUD.list_all(conn, limit=limit, offset=offset)
+    if analyzed:
+        return _sort_analyzed([_to_analyzed(r) for r in rows])
     return [LeadApplicationPublic(**r) for r in rows]
 
 
+@router.get("/{application_id}/analysis", response_model=LeadApplicationAnalyzed)
+def get_application_analysis(
+    application_id: int,
+    _: AdminUserPublic = Depends(get_current_admin),
+) -> LeadApplicationAnalyzed:
+    with get_connection() as conn:
+        row = LeadApplicationCRUD.get_by_id(conn, application_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Application not found")
+    return _to_analyzed(row)
+
+
 @router.get("/{application_id}", response_model=LeadApplicationPublic)
-def get_application(application_id: int) -> LeadApplicationPublic:
+def get_application(
+    application_id: int,
+    _: AdminUserPublic = Depends(get_current_admin),
+) -> LeadApplicationPublic:
     with get_connection() as conn:
         row = LeadApplicationCRUD.get_by_id(conn, application_id)
     if not row:
@@ -78,7 +144,9 @@ def get_application(application_id: int) -> LeadApplicationPublic:
 
 @router.patch("/{application_id}", response_model=LeadApplicationPublic)
 def update_application(
-    application_id: int, body: LeadApplicationUpdate
+    application_id: int,
+    body: LeadApplicationUpdate,
+    _: AdminUserPublic = Depends(get_current_admin),
 ) -> LeadApplicationPublic:
     with get_connection() as conn:
         row = LeadApplicationCRUD.update(
@@ -90,7 +158,10 @@ def update_application(
 
 
 @router.delete("/{application_id}", status_code=204)
-def delete_application(application_id: int) -> None:
+def delete_application(
+    application_id: int,
+    _: AdminUserPublic = Depends(get_current_admin),
+) -> None:
     with get_connection() as conn:
         deleted = LeadApplicationCRUD.delete(conn, application_id)
     if not deleted:

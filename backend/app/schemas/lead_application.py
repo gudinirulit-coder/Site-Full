@@ -22,6 +22,11 @@ class LeadApplicationBase(BaseModel):
         default_factory=list,
         description="Выбранные услуги (одна или несколько)",
     )
+    business_niche: str | None = Field(None, max_length=120, description="Ниша бизнеса")
+    company_size: str | None = Field(None, max_length=120, description="Размер компании")
+    task_volume: str | None = Field(None, max_length=120, description="Объём задачи")
+    contact_role: str | None = Field(None, max_length=120, description="Роль заполняющего")
+    deadline: str | None = Field(None, max_length=120, description="Желаемый срок")
 
 
 class LeadApplicationCreate(LeadApplicationBase):
@@ -36,6 +41,11 @@ class LeadApplicationUpdate(BaseModel):
     preferred_contact_method: str | None = Field(None, max_length=120)
     comments: str | None = None
     selected_services: list[SelectedServiceItem] | None = None
+    business_niche: str | None = Field(None, max_length=120)
+    company_size: str | None = Field(None, max_length=120)
+    task_volume: str | None = Field(None, max_length=120)
+    contact_role: str | None = Field(None, max_length=120)
+    deadline: str | None = Field(None, max_length=120)
 
 
 class LeadApplicationPublic(LeadApplicationBase):

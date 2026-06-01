@@ -1,16 +1,8 @@
-# Autéllo Barskiy — контур приложения
-# Запуск: docker compose up -d
+# Autéllo Barskiy — продакшен-контур
+# Запуск: docker compose up -d --build
 #
-# Реестр (первый раз — создайте пароль для docker login):
-#   mkdir -p registry/auth registry/data registry/certs
-#   docker run --rm --entrypoint htpasswd httpd:2 -Bbn ВАШ_ЛОГИН 'ВАШ_ПАРОЛЬ' > registry/auth/htpasswd
-#
-# Пуш с локальной машины без TLS на порту 5000:
-#   В /etc/docker/daemon.json добавьте "insecure-registries": ["IP_ИЛИ_ДОМЕН:5000"]
-#   sudo systemctl restart docker
-#   docker login IP_ИЛИ_ДОМЕН:5000 -u ВАШ_ЛОГИН
-# С TLS: положите fullchain.pem и privkey.pem в registry/certs/ и раскомментируйте
-# переменные REGISTRY_HTTP_TLS_* в сервисе registry (тогда insecure-registries не нужен).
+# Снаружи доступен только nginx (80/443). Backend и postgres — только сеть Docker.
+# API для браузера: https://ваш-домен/api/ (прокси nginx → backend:8080).
 
 name: autello
 
@@ -30,7 +22,6 @@ services:
       - app
     depends_on:
       - backend
-      - pgadmin
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
@@ -54,35 +45,18 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
-  pgadmin:
-    image: dpage/pgadmin4:8
-    container_name: autello-pgadmin
-    restart: unless-stopped
-    environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:?set PGADMIN_DEFAULT_EMAIL in .env}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?set PGADMIN_DEFAULT_PASSWORD in .env}
-      PGADMIN_CONFIG_SERVER_MODE: "True"
-      PGADMIN_CONFIG_PROXY_X_HOST_COUNT: "1"
-      PGADMIN_CONFIG_PROXY_X_PREFIX_COUNT: "1"
-      PGADMIN_CONFIG_ENHANCED_COOKIE_PROTECTION: "False"
-    volumes:
-      - pgadmin_data:/var/lib/pgadmin
-    networks:
-      - app
-    depends_on:
-      postgres:
-        condition: service_healthy
-    labels:
-      - "com.centurylinklabs.watchtower.enable=true"
-
   backend:
     build: ./backend
     container_name: autello-backend
     restart: unless-stopped
+    # Порт не публикуется на хост — только expose для nginx в сети app
     expose:
       - "8080"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET:-change-me-dev-only}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
     networks:
       - app
     depends_on:
@@ -91,30 +65,7 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
-  registry:
-    image: registry:2.8
-    container_name: autello-registry
-    restart: unless-stopped
-    environment:
-      REGISTRY_AUTH: htpasswd
-      REGISTRY_AUTH_HTPASSWD_REALM: "Autello Private Registry"
-      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
-      # Раскомментируйте после размещения сертификатов (Let's Encrypt / свои):
-      # REGISTRY_HTTP_TLS_CERTIFICATE: /certs/fullchain.pem
-      # REGISTRY_HTTP_TLS_KEY: /certs/privkey.pem
-    volumes:
-      - registry_data:/var/lib/registry
-      - ./registry/auth:/auth:ro
-      - ./registry/certs:/certs:ro
-    ports:
-      - "0.0.0.0:5000:5000"
-    networks:
-      - registry
-    labels:
-      - "com.centurylinklabs.watchtower.enable=true"
-
   watchtower:
-    # Образ containrrr/watchtower устарел для Docker 29+; форк nicholas-fedor — актуальный API-клиент
     image: ghcr.io/nicholas-fedor/watchtower:latest
     container_name: autello-watchtower
     restart: unless-stopped
@@ -125,24 +76,12 @@ services:
       WATCHTOWER_INCLUDE_RESTARTING: "true"
       WATCHTOWER_LABEL_ENABLE: "true"
       WATCHTOWER_POLL_INTERVAL: "3600"
-    # Чтобы Watchtower мог тянуть образы из вашего registry, выполните на хосте
-    # `docker login <ваш_хост>:5000`, затем раскомментируйте монтирование config.json:
-    # volumes:
-    #   - /root/.docker/config.json:/config.json:ro
-    # environment:
-    #   DOCKER_CONFIG: /
-    networks:
-      - registry
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
 
 networks:
   app:
     driver: bridge
-  registry:
-    driver: bridge
 
 volumes:
   postgres_data:
-  pgadmin_data:
-  registry_data:
